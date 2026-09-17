@@ -86,6 +86,7 @@ PY
 omarchy plugin validate "$repo"
 qmllint -I "$omarchy_path/shell" "$repo/BarWidget.qml" "$repo/Panel.qml"
 node "$repo/tests/model-test.js"
+node --test "$repo/tests/ui-contract.test.js"
 grep -Fq 'interval: 3000' "$repo/BarWidget.qml"
 grep -Fq -- '--query-gpu=temperature.gpu,fan.speed' "$repo/BarWidget.qml"
 grep -Fq '/run/omarchy-plus/fan-control/status.json' "$repo/BarWidget.qml"
