@@ -1,6 +1,7 @@
 BarWidget.qml
 Model.js
 Panel.qml
+Service.qml
 LICENSE
 README.md
 UPSTREAM.md

@@ -30,18 +30,23 @@ if manifest["schemaVersion"] != 1:
     raise RuntimeError("manifest schemaVersion must be 1")
 if manifest["id"] != expected_id:
     raise RuntimeError(f"manifest ID must be {expected_id}")
-if manifest["kinds"] != ["bar-widget"]:
-    raise RuntimeError("Fan Monitor must declare only bar-widget")
+if manifest["kinds"] != ["service", "bar-widget"]:
+    raise RuntimeError("Fan Monitor must declare service and bar-widget")
 
 entry = manifest["entryPoints"].get("barWidget")
 if entry != "BarWidget.qml":
     raise RuntimeError("unexpected bar-widget entry point")
 
-entry_path = PurePosixPath(entry)
-if entry_path.is_absolute() or ".." in entry_path.parts:
-    raise RuntimeError("unsafe manifest entry point")
-if not (root / entry).is_file():
-    raise RuntimeError("manifest entry point does not exist")
+service_entry = manifest["entryPoints"].get("service")
+if service_entry != "Service.qml":
+    raise RuntimeError("unexpected service entry point")
+
+for entry_kind, entry_name in (("bar-widget", entry), ("service", service_entry)):
+    entry_path = PurePosixPath(entry_name)
+    if entry_path.is_absolute() or ".." in entry_path.parts:
+        raise RuntimeError(f"unsafe {entry_kind} manifest entry point")
+    if not (root / entry_name).is_file():
+        raise RuntimeError(f"{entry_kind} manifest entry point does not exist")
 
 module_line = f'moduleName: "{expected_id}"'
 for qml_name in ("BarWidget.qml", "Panel.qml"):
@@ -78,18 +83,28 @@ for line in lines:
         raise RuntimeError(f"runtime file is missing or unsafe: {value}")
     runtime_paths.append(value)
 
-for required_path in ("manifest.json", entry, "Model.js", "LICENSE", "README.md"):
+for required_path in ("manifest.json", entry, service_entry, "Model.js", "LICENSE", "README.md"):
     if required_path not in runtime_paths:
         raise RuntimeError(f"required runtime file is not allowlisted: {required_path}")
 PY
 
 omarchy plugin validate "$repo"
-qmllint -I "$omarchy_path/shell" "$repo/BarWidget.qml" "$repo/Panel.qml"
+qmllint -I "$omarchy_path/shell" "$repo/Service.qml" "$repo/BarWidget.qml" "$repo/Panel.qml"
 node "$repo/tests/model-test.js"
 node --test "$repo/tests/ui-contract.test.js"
-grep -Fq 'interval: 3000' "$repo/BarWidget.qml"
-grep -Fq -- '--query-gpu=temperature.gpu,fan.speed' "$repo/BarWidget.qml"
-grep -Fq '/run/omarchy-plus/fan-control/status.json' "$repo/BarWidget.qml"
+grep -Fq 'interval: 3000' "$repo/Service.qml"
+grep -Fq 'command: ["sensors", "-j"]' "$repo/Service.qml"
+grep -Fq -- '--query-gpu=temperature.gpu,fan.speed' "$repo/Service.qml"
+grep -Fq '/run/omarchy-plus/fan-control/status.json' "$repo/Service.qml"
+grep -Fq 'serviceFor("io.github.ol4vr.fan-monitor")' "$repo/BarWidget.qml"
+if grep -Fq 'Process {' "$repo/BarWidget.qml"; then
+  echo 'BarWidget.qml must not own telemetry processes' >&2
+  exit 1
+fi
+if grep -Fq 'Timer {' "$repo/BarWidget.qml"; then
+  echo 'BarWidget.qml must not own the telemetry timer' >&2
+  exit 1
+fi
 grep -Fq 'mergeFanControlStatus' "$repo/Model.js"
 grep -Fq 'native-controller' "$repo/Model.js"
 grep -Fq 'readingLabelWidth' "$repo/Panel.qml"

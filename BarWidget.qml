@@ -1,22 +1,23 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import qs.Commons
 import qs.Ui
 import "Model.js" as Model
 
-// Bar host and read-only sensor collector. The nested Panel.qml owns the
-// details surface; this root forwards the lifecycle required by Quattro.
+// Per-monitor bar host. Telemetry is collected once by the plugin service;
+// the nested Panel.qml owns the details surface and this root forwards the
+// lifecycle required by Quattro.
 BarWidget {
   id: root
   moduleName: "io.github.ol4vr.fan-monitor"
 
-  property var sensorData: ({ fans: [], temps: [] })
-  property var gpuData: null
-  property var fanControlData: null
-  property var fans: []
-  property var temps: []
-  property bool loaded: false
+  readonly property var service: bar && bar.shell
+    ? bar.shell.serviceFor("io.github.ol4vr.fan-monitor") : null
+  readonly property var telemetry: service
+    ? service.telemetry : ({ fans: [], temps: [] })
+  readonly property var fans: telemetry.fans || []
+  readonly property var temps: telemetry.temps || []
+  readonly property bool loaded: service ? service.loaded === true : false
 
   readonly property bool hasDeadFan: {
     var f = fans
@@ -26,86 +27,8 @@ BarWidget {
     return false
   }
 
-  function rebuildTelemetry() {
-    var withGpu = Model.mergeGpuTelemetry(sensorData, gpuData)
-    var merged = Model.mergeFanControlStatus(withGpu, fanControlData)
-    fans = merged.fans
-    temps = merged.temps
-  }
-
   function refresh() {
-    if (!sensorsProc.running) sensorsProc.running = true
-    if (!nvidiaProc.running) nvidiaProc.running = true
-    if (!fanControlProc.running) fanControlProc.running = true
-  }
-
-  function parseSensors(raw) {
-    var parsed = Model.parseSensorsJson(raw)
-    if (!parsed) return
-    sensorData = parsed
-    loaded = true
-    rebuildTelemetry()
-  }
-
-  function parseNvidia(raw) {
-    gpuData = Model.parseNvidiaCsv(raw)
-    rebuildTelemetry()
-  }
-
-  function parseFanControl(raw) {
-    fanControlData = Model.parseFanControlStatusJson(raw)
-    rebuildTelemetry()
-  }
-
-  function clearFanControl() {
-    if (fanControlData === null) return
-    fanControlData = null
-    rebuildTelemetry()
-  }
-
-  Process {
-    id: sensorsProc
-    command: ["sensors", "-j"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.parseSensors(text)
-    }
-  }
-
-  Process {
-    id: nvidiaProc
-    command: [
-      "nvidia-smi",
-      "--query-gpu=temperature.gpu,fan.speed",
-      "--format=csv,noheader,nounits"
-    ]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.parseNvidia(text)
-    }
-  }
-
-  Process {
-    id: fanControlProc
-    command: ["cat", "/run/omarchy-plus/fan-control/status.json"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.parseFanControl(text)
-    }
-    stderr: StdioCollector {
-      waitForEnd: true
-    }
-    onExited: function(exitCode) {
-      if (exitCode !== 0) root.clearFanControl()
-    }
-  }
-
-  Timer {
-    interval: 3000
-    running: true
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: root.refresh()
+    if (service) service.refresh()
   }
 
   readonly property string tooltipText: Model.fanTooltipText(fans)

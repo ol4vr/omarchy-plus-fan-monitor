@@ -16,7 +16,7 @@ io.github.ol4vr.fan-monitor
 
 ## Current behavior
 
-- Polls `sensors -j`, the minimal NVIDIA query, and the native fan-control status every 3 seconds; overlapping polls are suppressed.
+- Uses one process-wide plugin service to poll `sensors -j`, the minimal NVIDIA query, and the native fan-control status every 3 seconds; overlapping polls are suppressed.
 - Labels Hugin channel 1 as `CPU Fans`, channel 2 as `Case Fans`, and channel 7 as `AIO Pump`; unused channels 3–6 are hidden.
 - Uses healthy `/run/omarchy-plus/fan-control/status.json` data as the authoritative commanded duty for the two controlled fan groups.
 - Accepts both the legacy schema-1 shared-duty status and the schema-2 independent fan-group status during migration.
@@ -27,7 +27,7 @@ io.github.ol4vr.fan-monitor
 
 ## Quattro runtime contract
 
-`manifest.json` loads `BarWidget.qml`. The bar widget owns read-only sensor polling, badge state, and the bar button. It loads `Panel.qml` internally and forwards Quattro's open, close, toggle, Escape, focus, and bar-popup switching lifecycle.
+`manifest.json` loads one process-wide `Service.qml` and one `BarWidget.qml` per bar surface. The shared service owns read-only sensor polling and publishes one telemetry snapshot to every per-monitor widget. Each bar widget owns its badge and button, loads `Panel.qml` internally, and forwards Quattro's open, close, toggle, Escape, focus, and bar-popup switching lifecycle.
 
 The panel preserves the accepted upstream Fan Monitor information hierarchy, colors, labels, fan rows, and temperature rows while using Omarchy's native `KeyboardPanel` surface.
 
@@ -58,7 +58,7 @@ See `docs/HUGIN_DISPLAY_POLICY.md` for measured acoustic evidence, the proposed 
 
 Runtime collection is read-only. The application executes `sensors -j`, a minimal `nvidia-smi` temperature/fan query, and `cat` for the world-readable native status JSON as the signed-in user.
 
-It does not use `sudo`, write hwmon controls, install packages, run services, contact a network endpoint, or change fan policy.
+It does not use `sudo`, write hwmon controls, install packages, start system services, contact a network endpoint, or change fan policy.
 
 Do not run `sensors-detect` solely for this application. Hardware detection is a separate reviewed host-administration action when a system does not already expose the required sensors.
 

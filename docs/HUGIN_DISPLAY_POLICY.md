@@ -79,4 +79,4 @@ CPU uses `coretemp` / `Package id 0`. System uses NCT6798 `SYSTIN`. Four SPD5118
 
 The RTX 4090 row uses NVIDIA's aggregate fan percentage because the installed interface does not expose fan RPM. A reported 0% is presented as `Idle`.
 
-The collector polls every three seconds, refuses overlapping process runs, remains read-only, and performs no control write.
+One process-wide plugin service polls every three seconds, refuses overlapping process runs, publishes the same telemetry snapshot to every per-monitor widget, remains read-only, and performs no control write.
