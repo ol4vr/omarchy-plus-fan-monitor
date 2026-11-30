@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -33,7 +34,7 @@ BarWidget {
 
   readonly property string tooltipText: Model.fanTooltipText(fans)
 
-  readonly property color primaryColor: root.bar ? root.bar.barForeground : Color.foreground
+  readonly property color primaryColor: root.bar ? root.bar.barForeground : Commons.Color.foreground
 
   readonly property real worstTemp: {
     var highest = -999
@@ -48,7 +49,7 @@ BarWidget {
     var state = Model.temperatureState(worstTemp)
     if (state === "elevated") return "#e8a33d"
     if (state === "hot" || state === "critical" || state === "emergency")
-      return Color.urgent
+      return Commons.Color.urgent
     return root.primaryColor
   }
 

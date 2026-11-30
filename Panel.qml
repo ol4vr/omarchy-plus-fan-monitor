@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -21,11 +22,11 @@ Panel {
   readonly property bool loaded: hostWidget ? hostWidget.loaded === true : false
   readonly property bool hasDeadFan: hostWidget ? hostWidget.hasDeadFan === true : false
   readonly property bool hasFanData: root.fans.length > 0
-  readonly property color primaryColor: hostWidget ? hostWidget.primaryColor : Color.foreground
+  readonly property color primaryColor: hostWidget ? hostWidget.primaryColor : Commons.Color.foreground
   readonly property real readingLabelWidth: 76
 
   function badgeColor() {
-    return hostWidget ? hostWidget.badgeColor() : Color.foreground
+    return hostWidget ? hostWidget.badgeColor() : Commons.Color.foreground
   }
 
   function fanStopped(fan) {
@@ -40,8 +41,8 @@ Panel {
     var state = Model.temperatureState(value)
     if (state === "elevated") return "#e8a33d"
     if (state === "hot" || state === "critical" || state === "emergency")
-      return Color.urgent
-    return Color.popups.text
+      return Commons.Color.urgent
+    return Commons.Color.popups.text
   }
 
   function setCenterHoverRevealSuppressed(value) {
@@ -114,7 +115,7 @@ Panel {
 
             Text {
               text: "Fan Monitor"
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               font.family: Style.font.family
               font.pixelSize: Style.font.subtitle
               font.bold: true
@@ -122,7 +123,7 @@ Panel {
 
             Text {
               text: !root.loaded ? "Loading…" : (!root.hasFanData ? "No fan data" : (root.hasDeadFan ? "FAN STOPPED" : "All fans OK"))
-              color: root.hasDeadFan ? Color.urgent : (root.loaded && !root.hasFanData ? "#e8a33d" : root.primaryColor)
+              color: root.hasDeadFan ? Commons.Color.urgent : (root.loaded && !root.hasFanData ? "#e8a33d" : root.primaryColor)
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
             }
@@ -130,7 +131,7 @@ Panel {
         }
 
         PanelSeparator {
-          foreground: Color.popups.text
+          foreground: Commons.Color.popups.text
         }
 
         Column {
@@ -138,7 +139,7 @@ Panel {
           spacing: Style.spacing.xs
 
           PanelSectionHeader {
-            foreground: Color.popups.text
+            foreground: Commons.Color.popups.text
             text: "FAN SPEEDS"
           }
 
@@ -152,7 +153,7 @@ Panel {
 
               Text {
                 text: modelData.name
-                color: Qt.rgba(Color.popups.text.r, Color.popups.text.g, Color.popups.text.b, 0.6)
+                color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.6)
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 width: root.readingLabelWidth
@@ -161,7 +162,7 @@ Panel {
 
               Text {
                 text: root.fanText(modelData)
-                color: root.fanStopped(modelData) ? Color.urgent : Color.popups.text
+                color: root.fanStopped(modelData) ? Commons.Color.urgent : Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 font.bold: root.fanStopped(modelData)
@@ -171,7 +172,7 @@ Panel {
         }
 
         PanelSeparator {
-          foreground: Color.popups.text
+          foreground: Commons.Color.popups.text
         }
 
         Column {
@@ -179,7 +180,7 @@ Panel {
           spacing: Style.spacing.xs
 
           PanelSectionHeader {
-            foreground: Color.popups.text
+            foreground: Commons.Color.popups.text
             text: "TEMPERATURES"
           }
 
@@ -194,7 +195,7 @@ Panel {
 
               Text {
                 text: modelData.name
-                color: Qt.rgba(Color.popups.text.r, Color.popups.text.g, Color.popups.text.b, 0.6)
+                color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.6)
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 width: root.readingLabelWidth
