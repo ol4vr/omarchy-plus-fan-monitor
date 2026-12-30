@@ -2,87 +2,62 @@ import QtQuick
 import Quickshell.Io
 import "Model.js" as Model
 
-// Process-wide, read-only telemetry collector. Omarchy loads one service
-// instance for the plugin; every per-monitor bar widget consumes the same
-// snapshot instead of polling the hardware independently.
+// One read-only snapshot for all bars. A failed or overdue probe must
+// invalidate its own readings even when the other device is healthy.
 Item {
   id: root
 
-  property var sensorData: ({ fans: [], temps: [] })
+  property var sensorData: null
   property var gpuData: null
-  property var fanControlData: null
-  property var telemetry: ({ fans: [], temps: [] })
   property bool loaded: false
-
-  function rebuildTelemetry() {
-    var withGpu = Model.mergeGpuTelemetry(sensorData, gpuData)
-    root.telemetry = Model.mergeFanControlStatus(withGpu, fanControlData)
-  }
+  readonly property var telemetry: Model.mergeGpuTelemetry(sensorData || Model.missingBoard(), gpuData)
 
   function refresh() {
-    if (!sensorsProc.running) sensorsProc.running = true
-    if (!nvidiaProc.running) nvidiaProc.running = true
-    if (!fanControlProc.running) fanControlProc.running = true
-  }
-
-  function parseSensors(raw) {
-    var parsed = Model.parseSensorsJson(raw)
-    if (!parsed) return
-    sensorData = parsed
-    loaded = true
-    rebuildTelemetry()
-  }
-
-  function parseNvidia(raw) {
-    gpuData = Model.parseNvidiaCsv(raw)
-    rebuildTelemetry()
-  }
-
-  function parseFanControl(raw) {
-    fanControlData = Model.parseFanControlStatusJson(raw)
-    rebuildTelemetry()
-  }
-
-  function clearFanControl() {
-    if (fanControlData === null) return
-    fanControlData = null
-    rebuildTelemetry()
+    const now = Date.now()
+    if (sensorsProc.sampleStart && !Model.fresh(sensorsProc.received, now)) {
+      sensorData = null
+      loaded = true
+    }
+    if (!Model.fresh(nvidiaProc.received, now)) gpuData = null
+    if (!sensorsProc.running) {
+      if (!sensorsProc.sampleStart) sensorsProc.received = now
+      sensorsProc.sampleStart = now
+      sensorsProc.running = true
+    }
+    if (!nvidiaProc.running) {
+      nvidiaProc.sampleStart = now
+      nvidiaProc.running = true
+    }
   }
 
   Process {
     id: sensorsProc
-    command: ["sensors", "-j"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.parseSensors(text)
+    property double sampleStart: 0
+    property double received: 0
+    command: Model.sensorCommand()
+    stdout: StdioCollector { id: boardOutput; waitForEnd: true }
+    onExited: function(exitCode, exitStatus) {
+      received = sampleStart
+      root.sensorData = exitStatus === 0 && exitCode === 0 && Model.fresh(sampleStart, Date.now())
+        ? Model.parseBoardOutput(boardOutput.text) : null
+      root.loaded = true
     }
   }
 
   Process {
     id: nvidiaProc
+    property double sampleStart: 0
+    property double received: 0
     command: [
-      "nvidia-smi",
+      "/usr/bin/nvidia-smi",
       "--query-gpu=temperature.gpu,fan.speed",
       "--format=csv,noheader,nounits"
     ]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.parseNvidia(text)
-    }
-  }
-
-  Process {
-    id: fanControlProc
-    command: ["cat", "/run/omarchy-plus/fan-control/status.json"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.parseFanControl(text)
-    }
-    stderr: StdioCollector {
-      waitForEnd: true
-    }
-    onExited: function(exitCode) {
-      if (exitCode !== 0) root.clearFanControl()
+    stdout: StdioCollector { id: gpuOutput; waitForEnd: true }
+    onExited: function(exitCode, exitStatus) {
+      received = sampleStart
+      root.gpuData = exitStatus === 0 && exitCode === 0 && Model.fresh(sampleStart, Date.now())
+        ? Model.parseNvidiaCsv(gpuOutput.text) : null
     }
   }
 

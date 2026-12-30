@@ -9,15 +9,11 @@ const Model = require("../Model.js")
 
 const fixturePath = path.join(__dirname, "fixtures", "hugin-nct6798.json")
 const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"))
-const controlFixturePath = path.join(__dirname, "fixtures", "hugin-fan-control-status.json")
-const controlFixture = JSON.parse(fs.readFileSync(controlFixturePath, "utf8"))
-const groupedControlFixturePath = path.join(__dirname, "fixtures", "hugin-fan-control-status-v2.json")
-const groupedControlFixture = JSON.parse(fs.readFileSync(groupedControlFixturePath, "utf8"))
 const parsed = Model.parseSensors(fixture)
 
 assert.deepEqual(parsed.fans, [
-  { name: "CPU Fans", channel: 1, role: "fan", rpm: 486, percent: 13 },
-  { name: "Case Fans", channel: 2, role: "fan", rpm: 656, percent: 13 },
+  { name: "Group 1", channel: 1, role: "fan", rpm: 486 },
+  { name: "Group 2", channel: 2, role: "fan", rpm: 656 },
   { name: "AIO Pump", channel: 7, role: "pump", rpm: 3169 }
 ])
 
@@ -38,7 +34,7 @@ assert.equal(parsed.temps.some(item => item.name === "CPUTIN"), false)
 assert.equal(parsed.temps.some(item => item.value === "127.0"), false)
 assert.equal(parsed.temps.some(item => item.name.indexOf("PCH") !== -1), false)
 assert.equal(Model.parseSensorsJson("not json"), null)
-assert.deepEqual(Model.parseSensors(null), { fans: [], temps: [] })
+assert.deepEqual(Model.parseSensors(null), Model.missingBoard())
 
 const gpu = Model.parseNvidiaCsv("52, 0\n")
 assert.deepEqual(gpu, {
@@ -54,57 +50,48 @@ assert.equal(merged.temps[0].name, "CPU")
 assert.equal(merged.temps[1].name, "GPU")
 assert.equal(Model.fanStopped(gpu.fan), false)
 assert.equal(Model.fanReadingText(gpu.fan, true), "Idle")
-assert.equal(Model.fanReadingText(parsed.fans[0], true), "486 RPM (13%)")
+assert.equal(Model.fanReadingText(parsed.fans[0], true), "486 RPM")
 assert.equal(Model.fanReadingText(parsed.fans[2], true), "3169 RPM")
 
-const controlStatus = Model.parseFanControlStatus(controlFixture)
-assert.deepEqual(controlStatus, {
-  duties: { 1: 10, 2: 10, 3: 10, 4: 10, 5: 10, 6: 10 },
-  tierId: "idle"
-})
-assert.deepEqual(Model.parseFanControlStatusJson(JSON.stringify(controlFixture)), controlStatus)
-assert.equal(Model.parseFanControlStatusJson("not json"), null)
-
-const controlled = Model.mergeFanControlStatus(merged, controlStatus)
-assert.equal(controlled.fans[0].percent, 10)
-assert.equal(controlled.fans[0].percentSource, "native-controller")
-assert.equal(controlled.fans[1].percent, 10)
-assert.equal(controlled.fans[2].name, "GPU Fans")
-assert.equal(controlled.fans[2].percent, 0)
-assert.equal(controlled.fans[3].name, "AIO Pump")
-assert.equal(controlled.fans[3].percent, undefined)
-assert.equal(Model.fanReadingText(controlled.fans[0], true), "486 RPM (10%)")
-
-const groupedControlStatus = Model.parseFanControlStatus(groupedControlFixture)
-assert.deepEqual(groupedControlStatus, {
-  duties: { 1: 25, 2: 18 },
-  tierId: "idle"
-})
-const grouped = Model.mergeFanControlStatus(merged, groupedControlStatus)
-assert.equal(grouped.fans[0].percent, 25)
-assert.equal(grouped.fans[1].percent, 18)
-assert.equal(grouped.fans[0].percentSource, "native-controller")
-assert.equal(grouped.fans[1].percentSource, "native-controller")
-
-const failedControlFixture = JSON.parse(JSON.stringify(controlFixture))
-failedControlFixture.service_state = "failed"
-assert.equal(Model.parseFanControlStatus(failedControlFixture), null)
-const unsafePumpFixture = JSON.parse(JSON.stringify(controlFixture))
-unsafePumpFixture.channels[6].commanded_duty_percent = 100
-assert.equal(Model.parseFanControlStatus(unsafePumpFixture), null)
-const missingChannelFixture = JSON.parse(JSON.stringify(controlFixture))
-missingChannelFixture.channels.splice(5, 1)
-assert.equal(Model.parseFanControlStatus(missingChannelFixture), null)
-const unsafeUnusedFixture = JSON.parse(JSON.stringify(groupedControlFixture))
-unsafeUnusedFixture.channels[2].commanded_duty_percent = 25
-assert.equal(Model.parseFanControlStatus(unsafeUnusedFixture), null)
-const mismatchedGroupFixture = JSON.parse(JSON.stringify(groupedControlFixture))
-mismatchedGroupFixture.policy.outputs.case_fans.duty_percent = 20
-assert.equal(Model.parseFanControlStatus(mismatchedGroupFixture), null)
+const boardOutput = (duties, payload = fixture) =>
+  Model.parseBoardOutput(duties + "\n" + JSON.stringify(payload))
+const ambiguous = { ...fixture, "nct6798-isa-0390": fixture["nct6798-isa-0290"] }
+assert.equal(Model.fanWarning(boardOutput("- -", ambiguous).fans), "RPM unavailable")
+const firmware = boardOutput("64 255")
+assert.equal(Model.fanReadingText(firmware.fans[0], true), "486 RPM (25%)")
+assert.equal(Model.fanReadingText(firmware.fans[1], true), "656 RPM (100%)")
+assert.equal(firmware.fans[2].percent, undefined)
+assert.equal(boardOutput("0 46").fans[1].percent, 18)
+assert.equal(boardOutput("0 46").fans[0].percent, 0)
+assert.deepEqual(boardOutput("- 256").fans, parsed.fans)
+assert.equal(Model.parseBoardOutput("64 46\ninvalid"), null)
+assert.equal(Model.fanWarning(boardOutput("64 46", {}).fans), "RPM unavailable")
+for (const index of [1, 2, 7]) {
+  const copy = structuredClone(fixture)
+  const chip = copy["nct6798-isa-0290"]
+  const field = "fan" + index
+  for (const value of [null, -1, false, "unknown", 0]) {
+    chip[field][field + "_input"] = value
+    const fans = boardOutput("89 89", copy).fans
+    assert.equal(Model.fanWarning(fans), value === 0 ? "FAN STOPPED" : "RPM unavailable")
+    if (value !== 0)
+      assert.equal(Model.fanReadingText(fans.find(f => f.channel === index), true), "Unavailable")
+  }
+  delete chip[field]
+  assert.equal(Model.fanWarning(boardOutput("95 95", copy).fans), "RPM unavailable")
+}
+assert.equal(Model.fanWarning([{role: "pump", rpm: 1500}]), "PUMP LOW")
+assert.equal(Model.fanWarning(Model.missingBoard().fans), "RPM unavailable")
+assert.equal(Model.fanWarning(merged.fans), "")
+assert.equal(Model.fresh(1234, 4234), true)
+assert.equal(Model.fresh(1234, 7234), false)
+assert.equal(Model.fresh(1234, 1233), false)
+assert.equal(Model.parseNvidiaCsv("70, 45").fan.percent, 45)
+assert.doesNotMatch(Model.sensorCommand().join(" "), /status\.json|sudo|tee|>/)
 
 const tooltipLines = Model.fanTooltipText(merged.fans).split("\n")
-assert.equal(tooltipLines[0].trimEnd(), "CPU Fans: 486 RPM (13%)")
-assert.equal(tooltipLines[1].trimEnd(), "Case Fans: 656 RPM (13%)")
+assert.equal(tooltipLines[0].trimEnd(), "Group 1: 486 RPM")
+assert.equal(tooltipLines[1].trimEnd(), "Group 2: 656 RPM")
 assert.equal(tooltipLines[2].trimEnd(), "GPU Fans: Idle")
 assert.equal(tooltipLines[3].trimEnd(), "AIO Pump: 3169 RPM")
 assert.equal(tooltipLines[4].trimEnd(), "Click to view details")

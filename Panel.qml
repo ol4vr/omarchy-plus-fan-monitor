@@ -20,8 +20,8 @@ Panel {
   readonly property var fans: hostWidget ? hostWidget.fans : []
   readonly property var temps: hostWidget ? hostWidget.temps : []
   readonly property bool loaded: hostWidget ? hostWidget.loaded === true : false
-  readonly property bool hasDeadFan: hostWidget ? hostWidget.hasDeadFan === true : false
-  readonly property bool hasFanData: root.fans.length > 0
+  readonly property string fanWarning: hostWidget ? hostWidget.fanWarning : ""
+
   readonly property color primaryColor: hostWidget ? hostWidget.primaryColor : Commons.Color.foreground
   readonly property real readingLabelWidth: 76
 
@@ -122,8 +122,8 @@ Panel {
             }
 
             Text {
-              text: !root.loaded ? "Loading…" : (!root.hasFanData ? "No fan data" : (root.hasDeadFan ? "FAN STOPPED" : "All fans OK"))
-              color: root.hasDeadFan ? Commons.Color.urgent : (root.loaded && !root.hasFanData ? "#e8a33d" : root.primaryColor)
+              text: root.fanWarning || (root.loaded ? "RPM detected" : "Loading…")
+              color: root.fanWarning ? Commons.Color.urgent : root.primaryColor
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
             }
@@ -152,6 +152,7 @@ Panel {
               spacing: Style.spacing.sm
 
               Text {
+                textFormat: Text.PlainText
                 text: modelData.name
                 color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.6)
                 font.family: Style.font.family
@@ -194,6 +195,7 @@ Panel {
               readonly property real tempVal: parseFloat(modelData.value)
 
               Text {
+                textFormat: Text.PlainText
                 text: modelData.name
                 color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.6)
                 font.family: Style.font.family
@@ -202,6 +204,7 @@ Panel {
               }
 
               Text {
+                textFormat: Text.PlainText
                 text: modelData.value + "°C"
                 color: root.tempColor(parent.tempVal)
                 font.family: Style.font.family

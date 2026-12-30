@@ -9,9 +9,9 @@ const panel = fs.readFileSync(path.join(root, "Panel.qml"), "utf8");
 const service = fs.readFileSync(path.join(root, "Service.qml"), "utf8");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 
-test("manifest identifies Fan Monitor 0.7.2", () => {
+test("manifest identifies Fan Monitor 0.8.0", () => {
   assert.equal(manifest.id, "io.github.ol4vr.fan-monitor");
-  assert.equal(manifest.version, "0.7.2");
+  assert.equal(manifest.version, "0.8.0");
 });
 
 test("manifest registers one shared service alongside the bar widget", () => {
@@ -21,9 +21,10 @@ test("manifest registers one shared service alongside the bar widget", () => {
 });
 
 test("only the shared service launches telemetry processes", () => {
-  assert.equal((service.match(/command: \["sensors", "-j"\]/g) || []).length, 1);
-  assert.equal((service.match(/--query-gpu=temperature\.gpu,fan\.speed/g) || []).length, 1);
-  assert.equal((service.match(/\/run\/omarchy-plus\/fan-control\/status\.json/g) || []).length, 1);
+  assert.match(service, /command: Model\.sensorCommand\(\)/)
+  assert.equal((service.match(/--query-gpu=temperature\.gpu,fan\.speed/g) || []).length, 1)
+  assert.equal((service.match(/Process\s*\{/g) || []).length, 2)
+  assert.doesNotMatch(service, /status\.json|fanControl|tierId/)
   assert.doesNotMatch(barWidget, /Process\s*\{/);
   assert.doesNotMatch(barWidget, /Timer\s*\{/);
   assert.doesNotMatch(barWidget, /command:/);
@@ -42,19 +43,22 @@ test("per-monitor widgets consume the same process-wide telemetry snapshot", () 
 test("shared refresh preserves cadence and coalesces active process runs", () => {
   assert.match(service, /interval: 3000/);
   assert.match(service, /triggeredOnStart: true/);
-  assert.match(service, /if \(!sensorsProc\.running\) sensorsProc\.running = true/);
-  assert.match(service, /if \(!nvidiaProc\.running\) nvidiaProc\.running = true/);
-  assert.match(service, /if \(!fanControlProc\.running\) fanControlProc\.running = true/);
+  for (const proc of ["sensorsProc", "nvidiaProc"]) {
+    assert.ok(service.includes("if (!" + proc + ".running) {"))
+    assert.ok(service.includes(proc + ".running = true"))
+  }
   assert.match(barWidget, /if \(service\) service\.refresh\(\)/);
   assert.match(panel, /if \(hostWidget\) hostWidget\.refresh\(\)/);
 });
 
-test("shared service preserves telemetry parsing and fan-control merging", () => {
-  assert.match(service, /Model\.parseSensorsJson\(raw\)/);
-  assert.match(service, /Model\.parseNvidiaCsv\(raw\)/);
-  assert.match(service, /Model\.parseFanControlStatusJson\(raw\)/);
-  assert.match(service, /Model\.mergeFanControlStatus\(withGpu, fanControlData\)/);
-});
+test("missing and expired samples cannot be represented as healthy", () => {
+  assert.match(service, /Model\.parseBoardOutput\(boardOutput.text\)/)
+  assert.match(service, /Model\.parseNvidiaCsv\(gpuOutput.text\)/)
+  assert.equal((service.match(/exitCode === 0 && Model\.fresh/g) || []).length, 2)
+  assert.match(service, /sensorData \|\| Model\.missingBoard\(\)/)
+  assert.match(barWidget, /if \(fanWarning\) return Commons.Color.urgent/)
+  assert.match(panel, /root.fanWarning \|\| \(root.loaded \? "RPM detected"/)
+})
 
 test("panel uses the writable bar suppression method before the legacy fallback", () => {
   const methodGuard =

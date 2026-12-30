@@ -93,9 +93,7 @@ qmllint -I "$omarchy_path/shell" "$repo/Service.qml" "$repo/BarWidget.qml" "$rep
 node "$repo/tests/model-test.js"
 node --test "$repo/tests/ui-contract.test.js"
 grep -Fq 'interval: 3000' "$repo/Service.qml"
-grep -Fq 'command: ["sensors", "-j"]' "$repo/Service.qml"
 grep -Fq -- '--query-gpu=temperature.gpu,fan.speed' "$repo/Service.qml"
-grep -Fq '/run/omarchy-plus/fan-control/status.json' "$repo/Service.qml"
 grep -Fq 'serviceFor("io.github.ol4vr.fan-monitor")' "$repo/BarWidget.qml"
 if grep -Fq 'Process {' "$repo/BarWidget.qml"; then
   echo 'BarWidget.qml must not own telemetry processes' >&2
@@ -105,15 +103,12 @@ if grep -Fq 'Timer {' "$repo/BarWidget.qml"; then
   echo 'BarWidget.qml must not own the telemetry timer' >&2
   exit 1
 fi
-grep -Fq 'mergeFanControlStatus' "$repo/Model.js"
-grep -Fq 'native-controller' "$repo/Model.js"
+grep -Fq 'exec /usr/bin/sensors -j' "$repo/Model.js"
+grep -Fq 'pwm' "$repo/Model.js"
+grep -Fq 'RPM unavailable' "$repo/docs/HUGIN_DISPLAY_POLICY.md"
 grep -Fq 'readingLabelWidth' "$repo/Panel.qml"
 grep -Fq 'fanReadingText(fan, true)' "$repo/Panel.qml"
 grep -Fq 'omarchy restart shell' "$repo/scripts/dev-deploy"
-grep -Fq 'CPU Fans' "$repo/docs/HUGIN_DISPLAY_POLICY.md"
-grep -Fq 'Case Fans' "$repo/docs/HUGIN_DISPLAY_POLICY.md"
-grep -Fq 'schema 1' "$repo/docs/HUGIN_DISPLAY_POLICY.md"
-grep -Fq 'schema 2' "$repo/docs/HUGIN_DISPLAY_POLICY.md"
 grep -Fq 'Never write RTX 4090 fan controls.' "$repo/docs/HUGIN_DISPLAY_POLICY.md"
 bash -n "$repo/scripts/validate" "$repo/scripts/dev-deploy" "$repo/scripts/dev-remove"
 

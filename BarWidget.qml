@@ -20,13 +20,7 @@ BarWidget {
   readonly property var temps: telemetry.temps || []
   readonly property bool loaded: service ? service.loaded === true : false
 
-  readonly property bool hasDeadFan: {
-    var f = fans
-    for (var i = 0; i < f.length; i++) {
-      if (Model.fanStopped(f[i])) return true
-    }
-    return false
-  }
+  readonly property string fanWarning: !service ? "Unavailable" : (loaded ? Model.fanWarning(fans) : "")
 
   function refresh() {
     if (service) service.refresh()
@@ -46,6 +40,7 @@ BarWidget {
   }
 
   function badgeColor() {
+    if (fanWarning) return Commons.Color.urgent
     var state = Model.temperatureState(worstTemp)
     if (state === "elevated") return "#e8a33d"
     if (state === "hot" || state === "critical" || state === "emergency")
